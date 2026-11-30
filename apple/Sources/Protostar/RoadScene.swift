@@ -10,16 +10,24 @@ struct RoadScene: View {
     @StateObject private var scene = RoadEntities()
 
     var body: some View {
+        GeometryReader { geometry in
+            sceneView(aspectRatio: geometry.size.width / max(geometry.size.height, 1))
+        }
+    }
+
+    private func sceneView(aspectRatio: CGFloat) -> some View {
         let world = model.world
         let perception = model.perception ? model.perceptionFrame : nil
         let instruments = InstrumentReadings(model)
         let navigation = NavigationReadings(model, tracks: perception?.detections.count)
         let settings = CabinSettings(model)
-        RealityView { content in
+        return RealityView { content in
             content.camera = .virtual
             content.add(scene.root)
+            scene.frameCabin(aspectRatio: aspectRatio)
             scene.apply(world, perception: perception, instruments: instruments, navigation: navigation, settings: settings)
         } update: { _ in
+            scene.frameCabin(aspectRatio: aspectRatio)
             scene.apply(world, perception: perception, instruments: instruments, navigation: navigation, settings: settings)
         }
         .realityViewCameraControls(.none)
@@ -32,6 +40,8 @@ struct RoadScene: View {
 
 @MainActor
 private final class RoadEntities: ObservableObject {
+    private let driverFieldOfView: Float = 55
+    private let minimumDriverAspect: Float = 1.62
     let root = Entity()
     private let camera = PerspectiveCamera()
     private let cabin = CabinInterior()
@@ -52,7 +62,7 @@ private final class RoadEntities: ObservableObject {
 
     init() {
         root.addChild(camera)
-        camera.camera.fieldOfViewInDegrees = 55
+        camera.camera.fieldOfViewInDegrees = driverFieldOfView
         camera.camera.near = 0.025
         camera.camera.far = 290
         root.addChild(cabin.root)
@@ -123,6 +133,17 @@ private final class RoadEntities: ObservableObject {
         crossing.addChild(pedestrian)
 
         root.addChild(detectionRoot)
+    }
+
+    func frameCabin(aspectRatio: CGFloat) {
+        guard aspectRatio > 0 else { return }
+        let aspect = Float(aspectRatio)
+        let halfVerticalAngle = driverFieldOfView * .pi / 360
+        let aspectScale = max(1, minimumDriverAspect / aspect)
+        let framedFieldOfView = atan(tan(halfVerticalAngle) * aspectScale) * 360 / .pi
+        if camera.camera.fieldOfViewInDegrees != framedFieldOfView {
+            camera.camera.fieldOfViewInDegrees = framedFieldOfView
+        }
     }
 
     func apply(_ world: World, perception: PerceptionFrame?, instruments: InstrumentReadings,

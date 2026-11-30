@@ -9,26 +9,64 @@ struct ProtostarApp: App {
     var body: some Scene {
         Window("Protostar", id: "cockpit") {
             Cockpit()
-                .frame(minWidth: 1010, minHeight: 690)
-                .preferredColorScheme(.light)
+                .frame(minWidth: 960, minHeight: 600)
         }
-        .defaultSize(width: 1280, height: 790)
+        .defaultSize(width: 1280, height: 760)
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
     }
-}
-
-enum CameraMode: String, CaseIterable {
-    case chase = "Chase", overhead = "Overhead", driver = "Driver", orbit = "Orbit"
 }
 
 enum Suspension: String, CaseIterable {
     case comfort = "Comfort", balanced = "Balanced", firm = "Firm"
 }
 
-enum Signal { case left, right }
+enum CabinControl: String, CaseIterable {
+    case volume, climate, mode, suspension, gear, cruise, pause, hud, perception
 
-enum DrivingInput: Hashable {
+    var label: String {
+        switch self {
+        case .volume: "Adjust volume"
+        case .climate: "Adjust climate"
+        case .mode: "Cycle drive mode"
+        case .suspension: "Cycle suspension mode"
+        case .gear: "Select next gear"
+        case .cruise: "Toggle demo cruise"
+        case .pause: "Pause or resume simulation"
+        case .hud: "Toggle windshield HUD"
+        case .perception: "Toggle simulated perception"
+        }
+    }
+
+    @MainActor func activate(_ model: CockpitModel) {
+        switch self {
+        case .volume: model.volume = model.volume >= 100 ? 0 : min(model.volume + 5, 100)
+        case .climate: model.temperature = model.temperature >= 28 ? 16 : model.temperature + 1
+        case .mode: model.cycleMode()
+        case .suspension:
+            let settings = Suspension.allCases
+            let next = (settings.firstIndex(of: model.suspension) ?? 0) + 1
+            model.suspension = settings[next % settings.count]
+        case .gear: model.cycleGear()
+        case .cruise: model.toggleCruise()
+        case .pause: model.togglePause()
+        case .hud: model.hud.toggle()
+        case .perception: model.perception.toggle()
+        }
+    }
+}
+
+enum DrivingInput: Hashable, CaseIterable {
     case accelerate, brake, left, right
+
+    var label: String {
+        switch self {
+        case .accelerate: "Accelerate"
+        case .brake: "Brake"
+        case .left: "Steer left"
+        case .right: "Steer right"
+        }
+    }
 
     var opposite: Self {
         switch self {
@@ -63,17 +101,14 @@ final class CockpitModel {
     private(set) var controls = Controls()
     private let perceptionProvider: any PerceptionProvider
     private var keys: [UInt16: DrivingInput] = [:]
-    private var pedals: Set<DrivingInput> = []
     private(set) var accessibilityPedals: Set<DrivingInput> = []
     private var clock = FixedStepClock()
 
-    var camera = CameraMode.chase
     var perception = false
     var hud = true
     var volume = 35.0
     var temperature = 21.0
     var suspension = Suspension.balanced
-    var signal: Signal?
 
     init(perceptionProvider: any PerceptionProvider = SimulatedPerceptionProvider()) {
         self.perceptionProvider = perceptionProvider
@@ -112,8 +147,10 @@ final class CockpitModel {
         if event.type == .keyUp {
             guard keys.removeValue(forKey: event.keyCode) != nil else { return event }
         } else {
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-                  let input = DrivingInput(event: event) else { return event }
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            guard let input = DrivingInput(event: event) else {
+                return handleShortcut(event) ? nil : event
+            }
             if !event.isARepeat { releaseAccessibilityPedals(onAxisOf: input) }
             keys[event.keyCode] = input
         }
@@ -121,13 +158,22 @@ final class CockpitModel {
         return nil
     }
 
-    func pedal(_ input: DrivingInput, pressed: Bool) {
-        if pressed {
-            if pedals.insert(input).inserted { releaseAccessibilityPedals(onAxisOf: input) }
-        } else {
-            pedals.remove(input)
+    private func handleShortcut(_ event: NSEvent) -> Bool {
+        let action: () -> Void
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "1": action = { self.selectGear(.park) }
+        case "2": action = { self.selectGear(.reverse) }
+        case "3": action = { self.selectGear(.neutral) }
+        case "4": action = { self.selectGear(.drive) }
+        case " ": action = toggleCruise
+        case "o": action = { self.perception.toggle() }
+        case "h": action = { self.hud.toggle() }
+        case "\u{1b}": action = togglePause
+        case "0": action = reset
+        default: return false
         }
-        updateManualInput()
+        if !event.isARepeat { action() }
+        return true
     }
 
     func setAccessibilityPedal(_ input: DrivingInput, pressed: Bool) {
@@ -147,7 +193,6 @@ final class CockpitModel {
 
     func clearInput() {
         keys.removeAll()
-        pedals.removeAll()
         accessibilityPedals.removeAll()
         updateManualInput()
     }
@@ -156,6 +201,15 @@ final class CockpitModel {
         guard world.speed <= 0.5 else { return }
         clearInput()
         controls.selectGear(gear, speed: world.speed)
+    }
+
+    func cycleGear() {
+        switch controls.gear {
+        case .park: selectGear(.drive)
+        case .drive: selectGear(.reverse)
+        case .reverse: selectGear(.neutral)
+        case .neutral: selectGear(.park)
+        }
     }
 
     func toggleCruise() {
@@ -175,18 +229,15 @@ final class CockpitModel {
         controls.mode = modes[(current + 1) % modes.count]
     }
 
-    func setMode(_ mode: DriveMode) { controls.mode = mode }
-
     func reset() {
         clearInput()
         world = World()
         controls = Controls()
         clock = FixedStepClock()
-        signal = nil
     }
 
     private func updateManualInput() {
-        let input = pedals.union(keys.values).union(accessibilityPedals)
+        let input = accessibilityPedals.union(keys.values)
         controls.manual(
             throttle: input.contains(.accelerate) ? 1 : 0,
             brake: input.contains(.brake) ? 1 : 0,

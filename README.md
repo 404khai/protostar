@@ -1,6 +1,6 @@
 # Protostar
 
-Protostar is a native macOS cockpit for a fictional electric vehicle. Its SwiftUI instrument cluster, HUD, navigation and tactile control deck share a deterministic vehicle simulation with a live RealityKit road scene. This is a simulator, not a real autonomous-driving or vehicle-control system.
+Protostar is a native macOS driving cockpit for a fictional electric vehicle. The whole window is a RealityKit scene viewed from the driver's seat. SwiftUI renders the instrument and navigation displays onto the cabin's 3D surfaces, and the windshield HUD shares the same deterministic vehicle state. This is a simulator, not a real autonomous-driving or vehicle-control system.
 
 ## Run on macOS
 
@@ -12,13 +12,15 @@ xcodebuild -project apple/Protostar.xcodeproj -scheme Protostar -configuration D
 open apple/.derived-data/Build/Products/Debug/Protostar.app
 ```
 
-Select **D** and hold **W/S/A/D**, the arrow keys, or the on-screen pedals to drive. **Demo cruise** selects drive and maintains up to 50 km/h until manual input takes over; the car slows for traffic and crossings. **Pause** freezes the world and **Reset** parks at the start. **Chase**, **Overhead**, **Driver**, and **Orbit** change the camera; drag in Orbit to inspect the car. Toggle **HUD** or **Perception** independently. Drag the volume and climate dials to adjust them. These and the suspension preference are cockpit settings, not audio, climate, or suspension simulations.
+Press **4** to select Drive, then hold **W/S/A/D** or the arrow keys to drive. **1–4** select Park, Reverse, Neutral, and Drive; **Space** toggles demo cruise, **Esc** pauses or resumes, and **0** resets. **H** toggles the windshield HUD; **O** or a click on the center display toggles simulated perception.
+
+Click the four machined rotary controls to step through volume, climate, drive mode, and suspension; their markers and readouts update in place. The console switches cycle gears, engage cruise, pause, and toggle the HUD. Volume, climate, and suspension are cockpit settings, not audio, climate, or suspension simulations. VoiceOver can activate the same controls and latch or release the driving inputs.
 
 ## Architecture
 
 - **ProtostarSimulation** owns vehicle state, traffic, energy, gear interlocks, and the wrapped Observatory Drive test loop. It advances in fixed 1/30-second steps independently of rendering; the app caps catch-up after stalls.
 - **ProtostarPerception** defines the display-facing detection provider and currently derives labeled simulated detections from the same world snapshot. It does not steer, brake or otherwise control the vehicle.
-- **Protostar** is the macOS application. RealityKit owns the procedural scene and cameras, not vehicle physics. See [Scene authoring](apple/SceneAuthoring/README.md) for the Reality Composer Pro boundary. Standard RealityKit rendering needs no custom Metal code.
+- **Protostar** is the macOS application. RealityKit owns the procedural cabin, fixed driver camera, and road—not vehicle physics. See [Scene authoring](apple/SceneAuthoring/README.md) for the Reality Composer Pro boundary. Standard RealityKit rendering needs no custom Metal code.
 
 ```sh
 swift test --package-path apple

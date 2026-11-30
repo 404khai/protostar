@@ -5,50 +5,40 @@ import RealityKit
 import SwiftUI
 
 struct RoadScene: View {
-    var world: World
-    var cameraMode: CameraMode
-    var perception: PerceptionFrame?
+    var model: CockpitModel
 
     @StateObject private var scene = RoadEntities()
-    @State private var orbitAngle = 0.7
-    @GestureState private var orbitDrag: CGFloat = 0
 
     var body: some View {
-        let angle = orbitAngle + orbitDrag / 150
+        let world = model.world
+        let perception = model.perception ? model.perceptionFrame : nil
+        let instruments = InstrumentReadings(model)
+        let navigation = NavigationReadings(model, tracks: perception?.detections.count)
+        let settings = CabinSettings(model)
         RealityView { content in
             content.camera = .virtual
             content.add(scene.root)
-            scene.apply(world, cameraMode: cameraMode, orbitAngle: angle, perception: perception)
-            scene.updateCamera(delta: 1)
-            scene.cameraUpdates = content.subscribe(to: SceneEvents.Update.self) { [weak scene] event in
-                scene?.updateCamera(delta: Float(event.deltaTime))
-            }
+            scene.apply(world, perception: perception, instruments: instruments, navigation: navigation, settings: settings)
         } update: { _ in
-            scene.apply(world, cameraMode: cameraMode, orbitAngle: angle, perception: perception)
+            scene.apply(world, perception: perception, instruments: instruments, navigation: navigation, settings: settings)
         }
         .realityViewCameraControls(.none)
-        .gesture(
-            DragGesture().updating($orbitDrag) { value, offset, _ in
-                offset = value.translation.width
-            }.onEnded { value in
-                orbitAngle += value.translation.width / 150
-            },
-            isEnabled: cameraMode == .orbit
-        )
-        .accessibilityLabel("3D road view, \(cameraMode.rawValue) camera")
+        .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { hit in
+            guard let control = CabinControl(rawValue: hit.entity.name) else { return }
+            control.activate(model)
+        })
     }
 }
 
 @MainActor
 private final class RoadEntities: ObservableObject {
     let root = Entity()
-    var cameraUpdates: EventSubscription?
     private let camera = PerspectiveCamera()
-    private var eye: SIMD3<Float> = [7, 9, 16]
-    private var look: SIMD3<Float> = [0, 0.5, -13]
-    private var targetEye: SIMD3<Float> = [7, 9, 16]
-    private var targetLook: SIMD3<Float> = [0, 0.5, -13]
-    private let ego = Entity()
+    private let cabin = CabinInterior()
+    private var lastInstruments: InstrumentReadings?
+    private var lastNavigation: NavigationReadings?
+    private var lastSettings: CabinSettings?
+    private var lastProjection: ProjectionReadings?
     private var traffic: [Int: Entity] = [:]
     private let detectionRoot = Entity()
     private var detections: [String: Entity] = [:]
@@ -62,8 +52,10 @@ private final class RoadEntities: ObservableObject {
 
     init() {
         root.addChild(camera)
-        camera.camera.fieldOfViewInDegrees = 53
+        camera.camera.fieldOfViewInDegrees = 55
+        camera.camera.near = 0.025
         camera.camera.far = 290
+        root.addChild(cabin.root)
         let keyLight = DirectionalLight()
         keyLight.light.intensity = 1600
         keyLight.look(at: .zero, from: [-5, 9, 6], relativeTo: nil)
@@ -90,10 +82,18 @@ private final class RoadEntities: ObservableObject {
                 let setback = Float(19 + abs(index * 7 + Int(side) * 3) % 12)
                 let blockX = side * setback
                 let blockZ = z - side * 5
-                scenery.addChild(flat([8, height, 11], at: [blockX, height / 2, blockZ], color: side < 0 ? 0xa5b3b3 : 0xb6c1bf))
+                let depth = index.isMultiple(of: 3) ? Float(10) : Float(7.8)
+                let stone: UInt32 = index.isMultiple(of: 2) ? 0xb3bebd : 0xaab6b9
+                scenery.addChild(flat([8, height, depth], at: [blockX, height / 2, blockZ], color: stone))
+                scenery.addChild(flat([8.21, 0.22, depth + 0.21], at: [blockX, height, blockZ], color: 0x909ea1))
                 for level in 1...Int(height / 2) {
-                    let y = Float(level) * 1.75
-                    scenery.addChild(flat([8.05, 0.09, 11.05], at: [blockX, y, blockZ], color: 0x929fa1))
+                    let y = Float(level) * 1.9 - 0.42
+                    let facade = blockX - side * 4.01
+                    scenery.addChild(flat([0.025, 0.68, depth - 1.55], at: [facade, y, blockZ], color: 0x8a9da3))
+                    scenery.addChild(flat([6.55, 0.68, 0.026], at: [blockX, y, blockZ + depth / 2 + 0.01], color: 0x8c9da4))
+                    for bay: Float in [-1, 0, 1] {
+                        scenery.addChild(flat([0.043, 0.71, 0.14], at: [facade, y, blockZ + bay * 1.76], color: stone))
+                    }
                 }
                 scenery.addChild(flat([0.24, 2.5, 0.23], at: [side * 9.3, 1.25, z], color: 0x646e62))
                 let foliage = ModelEntity(mesh: .generateSphere(radius: 1.05), materials: [
@@ -122,12 +122,11 @@ private final class RoadEntities: ObservableObject {
         }
         crossing.addChild(pedestrian)
 
-        ego.addChild(vehicle(color: 0xf3f4ec, van: false))
-        root.addChild(ego)
         root.addChild(detectionRoot)
     }
 
-    func apply(_ world: World, cameraMode: CameraMode, orbitAngle: Double, perception: PerceptionFrame?) {
+    func apply(_ world: World, perception: PerceptionFrame?, instruments: InstrumentReadings,
+               navigation: NavigationReadings, settings: CabinSettings) {
         let x = Float(world.x)
         let yaw = Float(world.heading)
         let offset = Float(world.distance)
@@ -139,9 +138,15 @@ private final class RoadEntities: ObservableObject {
         pedestrian.isEnabled = world.signal == .red
         pedestrian.position.x = Float(world.pedestrianX)
 
-        ego.position.x = x
-        ego.orientation = simd_quatf(angle: -yaw, axis: [0, 1, 0])
-        ego.isEnabled = cameraMode != .driver
+        let eye: SIMD3<Float> = [x - 0.32, 1.56, 0.89]
+        let rotation = simd_quatf(angle: -yaw, axis: [0, 1, 0])
+        cabin.root.position = eye
+        cabin.root.orientation = rotation
+        camera.position = eye
+        camera.orientation = rotation * simd_quatf(angle: -0.195, axis: [1, 0, 0])
+        cabin.update(heading: world.heading, volume: settings.volume, temperature: settings.temperature,
+                     mode: settings.mode, suspension: settings.suspension)
+        updateDisplays(instruments: instruments, navigation: navigation, settings: settings)
 
         for (id, entity) in traffic where !world.traffic.contains(where: { $0.id == id }) {
             entity.isEnabled = false
@@ -158,22 +163,6 @@ private final class RoadEntities: ObservableObject {
             }
             entity.isEnabled = true
             entity.position = [Float(actor.x), 0, -Float(Road.relativeDistance(actor.distance, from: world.distance))]
-        }
-
-        switch cameraMode {
-        case .chase:
-            targetEye = [min(x + 6.8, 9), 9.2, 16.5]
-            targetLook = [x * 0.35, 0.55, -11.5]
-        case .overhead:
-            targetEye = [x, 42, 7]
-            targetLook = [x, 0, -11]
-        case .driver:
-            targetEye = [x - 0.34, 1.68, -0.35]
-            targetLook = [x + tan(yaw) * 40, 1.45, -66]
-        case .orbit:
-            let angle = Float(orbitAngle)
-            targetEye = [x + sin(angle) * 17, 7, cos(angle) * 17]
-            targetLook = [x, 0.75, 0]
         }
 
         detectionRoot.isEnabled = perception != nil
@@ -196,11 +185,26 @@ private final class RoadEntities: ObservableObject {
         }
     }
 
-    func updateCamera(delta: Float) {
-        let blend = 1 - exp(-delta * 6)
-        eye += (targetEye - eye) * blend
-        look += (targetLook - look) * blend
-        camera.look(at: look, from: eye, relativeTo: nil)
+    private func updateDisplays(instruments: InstrumentReadings, navigation: NavigationReadings,
+                                settings: CabinSettings) {
+        if instruments != lastInstruments {
+            cabin.cluster.draw(InstrumentArt(readings: instruments), width: 500, height: 140)
+            lastInstruments = instruments
+        }
+        if navigation != lastNavigation {
+            cabin.consoleScreen.draw(NavigationArt(readings: navigation), width: 510, height: 284)
+            lastNavigation = navigation
+        }
+        if settings != lastSettings {
+            cabin.controlsDisplay.draw(ControlReadoutArt(settings: settings), width: 530, height: 66)
+            lastSettings = settings
+        }
+        cabin.projection.entity.isEnabled = settings.hud
+        let projection = ProjectionReadings(speed: instruments.speed, distance: navigation.distance, reverse: navigation.reverse)
+        if settings.hud && projection != lastProjection {
+            cabin.projection.draw(ProjectionArt(readings: projection), width: 320, height: 146)
+            lastProjection = projection
+        }
     }
 
     private func vehicle(color body: UInt32, van: Bool) -> Entity {

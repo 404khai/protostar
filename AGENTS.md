@@ -20,7 +20,7 @@ The initial implementation will be a **native macOS application**, with the poss
 
 Build a complete automotive cockpit simulator, prioritizing the 3D Reality View and surrounding environment.
 
-The project should feel like an actual vehicle interface rather than a conventional web dashboard.
+The entire window is a first-person view from the driver's seat, not a flat dashboard. Displays belong on surfaces inside the modeled cockpit, and driving and secondary controls should be reachable without leaving the cabin.
 
 ---
 
@@ -60,9 +60,7 @@ Features:
 - Lane markings.
 - Road boundaries.
 - Obstacle visualization.
-- Virtual overhead camera.
-- Third-person follow camera.
-- First-person driving camera.
+- Fixed first-person camera from the driver's seat.
 - Navigation path visualization.
 - Vehicle movement and steering.
 - Day/night environments.
@@ -114,21 +112,7 @@ Features:
 - Quick controls.
 - System settings.
 
-Supported layouts:
-
-- Full-screen Reality View.
-- Reality View + Navigation split-screen.
-- Full navigation.
-- Media interface.
-- Vehicle controls.
-- Charging interface.
-
-Persistent interface elements:
-
-- Top status bar.
-- Main content area.
-- Bottom navigation dock.
-- Quick-access controls.
+The screen is integrated into the center console, with a separate low instrument display behind the wheel. SwiftUI renders display contents as textures on RealityKit surfaces, not as window panels.
 
 ### 2.4 Heads-Up Display (HUD)
 
@@ -287,16 +271,9 @@ Implement:
 - Lane positioning.
 - Basic collision detection.
 
-## 5.3 Cameras
+## 5.3 Driver viewpoint
 
-Support:
-
-1. Overhead virtual camera.
-2. Third-person follow camera.
-3. First-person driving camera.
-4. Free camera for inspection.
-
-Camera transitions should be smooth.
+Lock the camera to the driver's seating position and vehicle heading. The wheel, dash, windshield, console and road should compose one coherent view; do not offer chase, overhead or orbit cameras.
 
 ## 5.4 Traffic Simulation
 
@@ -427,7 +404,7 @@ The interface should adapt to different screen dimensions.
 - Create the 3D environment.
 - Implement road geometry.
 - Add the vehicle model.
-- Implement camera perspectives.
+- Compose the fixed driver viewpoint with a sculpted cabin and visible road.
 - Add basic environment lighting.
 
 ## Milestone 3 — Vehicle Simulation
@@ -477,9 +454,7 @@ The interface should adapt to different screen dimensions.
 ## Milestone 8 — Complete Cockpit
 
 - Synchronize all displays.
-- Add display-specific configurations.
-- Implement full-screen modes.
-- Add split-screen layouts.
+- Keep the cabin readable across supported window sizes.
 - Improve transitions.
 - Optimize rendering performance.
 
@@ -491,11 +466,11 @@ The first meaningful prototype should allow someone to:
 
 1. Run Protostar on macOS.
 2. Enter the driving interface.
-3. See a 3D electric vehicle in a simulated environment.
+3. Sit behind the steering wheel and see the simulated road through the windshield.
 4. Accelerate and brake.
 5. Steer the vehicle.
 6. See other vehicles and road markings.
-7. Switch between camera perspectives.
+7. Operate the rotary controls and built-in displays from the driver's seat.
 8. Watch the digital speedometer update.
 9. See battery and range information.
 10. Observe synchronized changes across the interface.
@@ -544,7 +519,7 @@ The first deliverable should be a polished, interactive 3D driving environment w
 - A recognizable electric vehicle.
 - A road environment.
 - Surrounding traffic.
-- Camera controls.
+- A fixed driver's-seat viewpoint and modeled interior.
 - Basic vehicle physics.
 - Live telemetry.
 - A connected digital instrument cluster.

@@ -117,6 +117,12 @@ struct InstrumentArt: View {
                 engraving(readings.mode.rawValue.uppercased(), size: 14)
                     .foregroundStyle(displayMint)
                 Spacer()
+                if let warning = readings.warning {
+                    engraving(warning, size: 14)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                    Spacer()
+                }
                 engraving(readings.paused ? "PAUSED" : readings.cruise ? "CRUISE" : "READY", size: 13)
                     .foregroundStyle(displayMint)
             }
@@ -137,9 +143,7 @@ struct InstrumentArt: View {
                 }
             }
             HStack {
-                engraving(readings.warning ?? "PROTOSTAR  /  P.01", size: 13)
-                    .foregroundStyle(readings.warning == nil ? displayDim : .orange)
-                    .lineLimit(1)
+                engraving("PROTOSTAR  /  P.01", size: 13).foregroundStyle(displayDim)
                 Spacer()
                 engraving("\(readings.power) kW", size: 13).foregroundStyle(displayDim)
             }

@@ -9,7 +9,7 @@ struct RoadScene: View {
     var cameraMode: CameraMode
     var perception: PerceptionFrame?
 
-    @State private var scene = RoadEntities()
+    @StateObject private var scene = RoadEntities()
     @State private var orbitAngle = 0.7
     @GestureState private var orbitDrag: CGFloat = 0
 
@@ -20,8 +20,8 @@ struct RoadScene: View {
             content.add(scene.root)
             scene.apply(world, cameraMode: cameraMode, orbitAngle: angle, perception: perception)
             scene.updateCamera(delta: 1)
-            scene.cameraUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
-                scene.updateCamera(delta: Float(event.deltaTime))
+            scene.cameraUpdates = content.subscribe(to: SceneEvents.Update.self) { [weak scene] event in
+                scene?.updateCamera(delta: Float(event.deltaTime))
             }
         } update: { _ in
             scene.apply(world, cameraMode: cameraMode, orbitAngle: angle, perception: perception)
@@ -40,7 +40,7 @@ struct RoadScene: View {
 }
 
 @MainActor
-private final class RoadEntities {
+private final class RoadEntities: ObservableObject {
     let root = Entity()
     var cameraUpdates: EventSubscription?
     private let camera = PerspectiveCamera()

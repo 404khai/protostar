@@ -30,6 +30,15 @@ enum Signal { case left, right }
 enum DrivingInput: Hashable {
     case accelerate, brake, left, right
 
+    var opposite: Self {
+        switch self {
+        case .accelerate: .brake
+        case .brake: .accelerate
+        case .left: .right
+        case .right: .left
+        }
+    }
+
     init?(event: NSEvent) {
         switch event.specialKey {
         case .upArrow: self = .accelerate
@@ -55,6 +64,7 @@ final class CockpitModel {
     private let perceptionProvider: any PerceptionProvider
     private var keys: [UInt16: DrivingInput] = [:]
     private var pedals: Set<DrivingInput> = []
+    private(set) var accessibilityPedals: Set<DrivingInput> = []
     private var clock = FixedStepClock()
 
     var camera = CameraMode.chase
@@ -104,6 +114,7 @@ final class CockpitModel {
         } else {
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   let input = DrivingInput(event: event) else { return event }
+            if !event.isARepeat { accessibilityPedals.removeAll() }
             keys[event.keyCode] = input
         }
         updateManualInput()
@@ -111,13 +122,28 @@ final class CockpitModel {
     }
 
     func pedal(_ input: DrivingInput, pressed: Bool) {
-        if pressed { pedals.insert(input) } else { pedals.remove(input) }
+        if pressed {
+            if pedals.insert(input).inserted { accessibilityPedals.removeAll() }
+        } else {
+            pedals.remove(input)
+        }
+        updateManualInput()
+    }
+
+    func setAccessibilityPedal(_ input: DrivingInput, pressed: Bool) {
+        if pressed {
+            accessibilityPedals.remove(input.opposite)
+            accessibilityPedals.insert(input)
+        } else {
+            accessibilityPedals.remove(input)
+        }
         updateManualInput()
     }
 
     func clearInput() {
         keys.removeAll()
         pedals.removeAll()
+        accessibilityPedals.removeAll()
         updateManualInput()
     }
 
@@ -155,7 +181,7 @@ final class CockpitModel {
     }
 
     private func updateManualInput() {
-        let input = pedals.union(keys.values)
+        let input = pedals.union(keys.values).union(accessibilityPedals)
         controls.manual(
             throttle: input.contains(.accelerate) ? 1 : 0,
             brake: input.contains(.brake) ? 1 : 0,

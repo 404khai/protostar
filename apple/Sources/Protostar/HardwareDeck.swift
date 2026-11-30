@@ -81,6 +81,14 @@ struct HardwareDeck: View {
                     .onChanged { _ in model.pedal(input, pressed: true) }
                     .onEnded { _ in model.pedal(input, pressed: false) }
             )
+            .accessibilityRepresentation {
+                Toggle(label, isOn: Binding(
+                    get: { model.accessibilityPedals.contains(input) },
+                    set: { model.setAccessibilityPedal(input, pressed: $0) }
+                ))
+                .disabled(model.controls.paused)
+                .accessibilityHint("Turn on to hold; turn off to release.")
+            }
             .help("Hold to \(label.lowercased())")
     }
 

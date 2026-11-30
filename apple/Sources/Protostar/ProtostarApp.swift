@@ -38,6 +38,20 @@ enum CabinControl: String, CaseIterable {
         }
     }
 
+    @MainActor func accessibilityValue(_ model: CockpitModel) -> String {
+        switch self {
+        case .volume: "\(Int(model.volume)) percent"
+        case .climate: "\(Int(model.temperature)) degrees Celsius"
+        case .mode: model.controls.mode.rawValue
+        case .suspension: model.suspension.rawValue
+        case .gear: model.controls.gear.rawValue
+        case .cruise: model.controls.cruise ? "On" : "Off"
+        case .pause: model.controls.paused ? "Paused" : "Running"
+        case .hud: model.hud ? "On" : "Off"
+        case .perception: model.perception ? "On" : "Off"
+        }
+    }
+
     @MainActor func activate(_ model: CockpitModel) {
         switch self {
         case .volume: model.volume = model.volume >= 100 ? 0 : min(model.volume + 5, 100)

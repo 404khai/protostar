@@ -13,12 +13,18 @@ struct Cockpit: View {
             }
             .ignoresSafeArea()
             .accessibilityRepresentation {
+                let readings = InstrumentReadings(model)
                 VStack {
                     Text("Protostar driver seat")
-                    Text("\(model.world.speedKmh) kilometers per hour, gear \(model.controls.gear.rawValue)")
+                    Text("\(readings.speed) kilometers per hour, gear \(readings.gear.rawValue)")
+                    Text("Battery \(readings.battery) percent, estimated range \(readings.range) kilometers")
+                    if let warning = readings.warning {
+                        Text("Driving warning: \(warning)")
+                    }
                     Text("\(model.guidance.instruction), \(model.guidance.distance) meters")
                     ForEach(CabinControl.allCases, id: \.self) { control in
                         Button(control.label) { control.activate(model) }
+                            .accessibilityValue(control.accessibilityValue(model))
                     }
                     ForEach(DrivingInput.allCases, id: \.self) { input in
                         Toggle(input.label, isOn: Binding(

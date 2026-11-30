@@ -114,7 +114,7 @@ final class CockpitModel {
         } else {
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   let input = DrivingInput(event: event) else { return event }
-            if !event.isARepeat { accessibilityPedals.removeAll() }
+            if !event.isARepeat { releaseAccessibilityPedals(onAxisOf: input) }
             keys[event.keyCode] = input
         }
         updateManualInput()
@@ -123,7 +123,7 @@ final class CockpitModel {
 
     func pedal(_ input: DrivingInput, pressed: Bool) {
         if pressed {
-            if pedals.insert(input).inserted { accessibilityPedals.removeAll() }
+            if pedals.insert(input).inserted { releaseAccessibilityPedals(onAxisOf: input) }
         } else {
             pedals.remove(input)
         }
@@ -138,6 +138,11 @@ final class CockpitModel {
             accessibilityPedals.remove(input)
         }
         updateManualInput()
+    }
+
+    private func releaseAccessibilityPedals(onAxisOf input: DrivingInput) {
+        accessibilityPedals.remove(input)
+        accessibilityPedals.remove(input.opposite)
     }
 
     func clearInput() {

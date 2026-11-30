@@ -14,7 +14,7 @@ The project aims to recreate the experience of sitting inside a modern electric 
 - Navigation, media and climate controls.
 - Battery, charging and energy management.
 
-The initial implementation will be a **web-based desktop application**, with the possibility of evolving into a standalone automotive software platform.
+The initial implementation will be a **native macOS application**, with the possibility of evolving into a standalone automotive software platform.
 
 ### Core Direction
 
@@ -166,49 +166,16 @@ Interactive controls for:
 
 # 3. Technology Stack
 
-The initial version will be web-based.
+| Layer | Technology |
+| --- | --- |
+| Cockpit | SwiftUI, macOS 15+ |
+| 3D environment | RealityKit and `RealityView` |
+| Scene authoring | Reality Composer Pro |
+| Custom GPU effects | Metal only when necessary |
+| Vehicle state | Independent Swift package, fixed 30 Hz simulation |
+| Perception | Separate Oculus integration through `ProtostarPerception`; simulation provider until Oculus exposes world state |
 
-## Frontend
-
-| Technology   | Purpose                                  |
-| ------------ | ---------------------------------------- |
-| React        | Component-based application architecture |
-| TypeScript   | Type safety                              |
-| Vite         | Development and build tooling            |
-| Tailwind CSS | Utility-based styling                    |
-| Custom CSS   | Automotive interface styling             |
-| Motion       | UI transitions and animations            |
-| Zustand      | Shared application and vehicle state     |
-| Lucide       | Interface icons                          |
-
-## 3D Rendering
-
-| Technology        | Purpose                                    |
-| ----------------- | ------------------------------------------ |
-| Three.js          | 3D rendering engine                        |
-| React Three Fiber | React integration for Three.js             |
-| Drei              | 3D helpers, cameras, lighting and controls |
-| GLTF / GLB        | 3D asset formats                           |
-
-## Navigation and Mapping
-
-| Technology          | Purpose              |
-| ------------------- | -------------------- |
-| MapLibre GL JS      | Interactive maps     |
-| OpenStreetMap       | Geographic data      |
-| Custom route engine | Simulated navigation |
-
-## Simulation
-
-Initially implemented in TypeScript.
-
-Potential future technologies:
-
-- Rust for computationally intensive simulation.
-- Axum for backend services.
-- WebSockets for real-time telemetry.
-
-**Do not introduce a backend prematurely.** The first version should run locally in the browser.
+The native prototype runs locally. Do not introduce a backend prematurely.
 
 ---
 
@@ -237,7 +204,7 @@ The simulation must be independent of the UI and rendering layers.
     Reality      Instrument     HUD
      View         Cluster
        |
-    Three.js
+    RealityKit
        |
   3D Environment
 ```
@@ -433,52 +400,13 @@ The interface should adapt to different screen dimensions.
 
 ---
 
-# 7. Proposed Repository Structure
+# 7. Repository Structure
 
-```text
-protostar/
-│
-├── public/
-│   ├── models/
-│   │   ├── vehicle/
-│   │   ├── traffic/
-│   │   └── environment/
-│   ├── textures/
-│   └── audio/
-│
-├── src/
-│   ├── app/
-│   │
-│   ├── components/
-│   │   ├── cockpit/
-│   │   ├── instrument-cluster/
-│   │   ├── infotainment/
-│   │   ├── hud/
-│   │   └── controls/
-│   │
-│   ├── reality/
-│   │   ├── world/
-│   │   ├── vehicle/
-│   │   ├── traffic/
-│   │   ├── pedestrians/
-│   │   ├── cameras/
-│   │   └── rendering/
-│   │
-│   ├── simulation/
-│   │   ├── vehicle/
-│   │   ├── environment/
-│   │   ├── physics/
-│   │   └── telemetry/
-│   │
-│   ├── stores/
-│   ├── hooks/
-│   ├── services/
-│   ├── types/
-│   └── styles/
-│
-├── package.json
-└── README.md
-```
+- `apple/Protostar.xcodeproj` — native macOS application.
+- `apple/Package.swift` — simulation and perception libraries and tests.
+- `apple/Sources/Protostar` — SwiftUI cockpit and RealityKit scene.
+- `apple/SceneAuthoring` — Reality Composer Pro asset boundary.
+- `references` — automotive material and interaction references.
 
 ---
 
@@ -486,7 +414,7 @@ protostar/
 
 ## Milestone 1 — Cockpit Foundation
 
-- Initialize React, TypeScript and Vite.
+- Initialize the SwiftUI macOS app and Swift libraries.
 - Establish the design system.
 - Build the main infotainment layout.
 - Implement application navigation.
@@ -495,7 +423,7 @@ protostar/
 
 ## Milestone 2 — Reality View
 
-- Integrate Three.js and React Three Fiber.
+- Integrate RealityKit and RealityView.
 - Create the 3D environment.
 - Implement road geometry.
 - Add the vehicle model.
@@ -561,7 +489,7 @@ protostar/
 
 The first meaningful prototype should allow someone to:
 
-1. Open Protostar in a desktop browser.
+1. Run Protostar on macOS.
 2. Enter the driving interface.
 3. See a 3D electric vehicle in a simulated environment.
 4. Accelerate and brake.
@@ -575,7 +503,7 @@ The first meaningful prototype should allow someone to:
 ## Initial Performance Goals
 
 - Target 60 FPS on supported desktop hardware.
-- Avoid unnecessary React re-renders during 3D animation.
+- Reuse RealityKit entities and mesh resources during updates.
 - Keep simulation updates independent of UI rendering.
 - Use efficient 3D models and instancing where appropriate.
 - Support lower-performance devices through reduced rendering quality.
@@ -586,7 +514,7 @@ The first meaningful prototype should allow someone to:
 
 1. Build the simulation independently of the UI.
 2. Keep vehicle state centralized.
-3. Avoid tightly coupling Three.js components to business logic.
+3. Avoid coupling RealityKit entities to business logic.
 4. Keep the initial architecture modular.
 5. Avoid introducing unnecessary backend infrastructure.
 6. Prioritize the Reality View before expanding secondary features.

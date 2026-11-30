@@ -1,54 +1,31 @@
 # Protostar
 
-A precision-minimal electric cockpit with a playable 3D **Reality View**. Built with React, TypeScript, Vite, Three.js / React Three Fiber and Zustand. No backend, map API key, external model download or account is required.
+Protostar is a native macOS cockpit for a fictional electric vehicle. Its SwiftUI instrument cluster, HUD, navigation and tactile control deck share a deterministic vehicle simulation with a live RealityKit road scene. This is a simulator, not a real autonomous-driving or vehicle-control system.
 
-## Run
+## Run on macOS
 
-Requires Node.js **22.12+** and npm.
-
-```sh
-npm ci
-npm run dev
-```
-
-Open the address Vite prints (normally `http://localhost:5173`). A desktop browser with WebGL / hardware acceleration is recommended. Touch controls and stacked layouts are available on smaller screens.
+Requires macOS 15 or later and Xcode 16 or later. Open `apple/Protostar.xcodeproj`, select the **Protostar** scheme and **My Mac**, then press Run. To build and launch from the command line:
 
 ```sh
-npm run check     # TypeScript
-npm test          # deterministic simulation and state tests
-npm run build    # production build
-npm run preview  # serve dist on port 4173
+xcodebuild -project apple/Protostar.xcodeproj -scheme Protostar -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath apple/.derived-data build
+open apple/.derived-data/Build/Products/Debug/Protostar.app
 ```
 
-## Take a drive
+Select **D** and hold **W/S/A/D**, the arrow keys, or the on-screen pedals to drive. **Demo cruise** selects drive and maintains up to 50 km/h until manual input takes over; the car slows for traffic and crossings. **Pause** freezes the world and **Reset** parks at the start. **Chase**, **Overhead**, **Driver**, and **Orbit** change the camera; drag in Orbit to inspect the car. Toggle **HUD** or **Perception** independently. Drag the volume and climate dials to adjust them. These and the suspension preference are cockpit settings, not audio, climate, or suspension simulations.
 
-- **Start demo drive** selects D and accelerates toward 50 km/h. Manual driving input cancels cruise.
-- For manual driving, select **D** while stopped, then hold **W / ↑** to accelerate, **S / ↓ / Space** to brake, and **A / D / ← / →** to steer. On-screen pedals also support press-and-hold.
-- **Q / E** toggle turn signals. Stop before selecting P, R or N. Reverse is limited to walking speed.
-- Switch **Follow, Overhead, Driver and Orbit** cameras. Drag / scroll in Orbit to inspect the scene.
-- Toggle day/night, rain, perception boxes or immersive mode. Pause and reset are next to the driving controls.
-- Navigation shows the fictional **720 m Observatory loop**, not real-world directions.
-- The machined-style cabin deck provides temperature, volume, drive-mode and suspension preferences. Temperature / volume / suspension are local simulated cabin settings, not hardware or audio output. Drive mode changes acceleration and top speed.
+## Architecture
 
-## What's here
+- **ProtostarSimulation** owns vehicle state, traffic, energy, gear interlocks, and the wrapped Observatory Drive test loop. It advances in fixed 1/30-second steps independently of rendering; the app caps catch-up after stalls.
+- **ProtostarPerception** defines the display-facing detection provider and currently derives labeled simulated detections from the same world snapshot. It does not steer, brake or otherwise control the vehicle.
+- **Protostar** is the macOS application. RealityKit owns the procedural scene and cameras, not vehicle physics. See [Scene authoring](apple/SceneAuthoring/README.md) for the Reality Composer Pro boundary. Standard RealityKit rendering needs no custom Metal code.
 
-- Locally authored 3D electric vehicles, three-lane road, procedural architecture, trees, traffic lights and a moving pedestrian.
-- Moving traffic with basic following, crossing response and proximity braking for the ego vehicle.
-- Acceleration, regenerative braking telemetry, steering, road-edge containment, gear interlock and battery / range estimation.
-- Synchronized cluster, guidance, environment and cockpit controls.
-- A renderer-independent, deterministic TypeScript engine driven by a fixed-step clock; the 3D scene reads shared state rather than owning vehicle physics.
-
-```text
-src/simulation/   Pure world model and step function (metres, seconds, m/s)
-src/stores/       Shared state, input actions and simulation clock
-src/reality/      Three.js environment, vehicle geometry and camera rigs
-src/components/  Cluster, route view and tactile controls
-src/app/         Integrated cockpit shell
-src/styles/      Material language and responsive layouts
+```sh
+swift test --package-path apple
 ```
 
-## Scope
+### Oculus integration
 
-This is a fictional cockpit simulator, not an autonomous-driving system. Traffic behavior and perception are simulated. The straight road wraps on a controlled test loop; the route diagram is illustrative. Physics, proximity avoidance, battery usage and regenerative energy are simplified. Vehicle geometry is authored in this repository and uses no third-party vehicle model.
+[Oculus](https://github.com/404khai/oculus) currently ships a Python CLI for recorded-video ingestion and a versioned JSON Schema for camera-frame metadata. It does not yet publish world-state detections, an integration transport, or a Swift package. Protostar neither vendors Oculus nor treats raw camera metadata as detection data.
 
-Future work includes a curved / branching road network, model assets, richer collision geometry and audio / media integration. See [AGENTS.md](AGENTS.md) for the product direction, design language and spatial naming vocabulary, and [references/](references/) for the supplied inspiration.
+A future adapter should consume Oculus's public world-state contract, validate its schema version, clock domain and validity, and provide consistent read-only snapshots implementing `PerceptionProvider`. Positions, dimensions and relative velocity use metres, metres and metres per second in vehicle-body axes (ISO 8855: forward, left, up), with confidence carried per object. Convert Oculus camera-frame positions to body coordinates using calibration before display. The renderer then maps body coordinates to RealityKit's right/up/negative-forward convention. Protostar's `PerceptionFrame` is an in-process display snapshot, not a wire protocol. The default provider is always labeled **Simulated**.
